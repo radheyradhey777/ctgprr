@@ -19,13 +19,13 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
+          php-version: "8.1"
           extensions: bcmath, curl, gd, mbstring, mysql, openssl, pdo, tokenizer, xml, zip
           tools: composer:v2
           coverage: none
 
       - name: Install PHP dependencies
-        run: composer install --no-interaction --no-suggest --no-progress --no-autoloader --no-scripts --no-dev
+        run: composer install --no-interaction --no-progress --no-autoloader --no-scripts --no-dev
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -36,8 +36,12 @@ jobs:
       - name: Install JS dependencies
         run: yarn install --frozen-lockfile
 
-      - name: Build
+      - name: Build assets
         run: yarn build
+
+      - name: Clean node_modules and vendor
+        run: |
+          rm -rf node_modules vendor
 
       - name: Create release branch and bump version
         env:
@@ -47,24 +51,21 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git checkout -b $BRANCH
-          git push -u origin $BRANCH
           sed -i "s/    'version' => 'canary',/    'version' => '${REF:11}',/" config/app.php
           git add config/app.php
-          git commit -m "ci(release): bump version"
-          git push
+          git commit -m "ci(release): bump version to ${REF:11}"
+          git push -u origin $BRANCH
 
       - name: Create release archive
         run: |
-          rm -rf node_modules vendor tests CODE_OF_CONDUCT.md CONTRIBUTING.md phpunit.xml shell.nix
+          rm -rf tests CODE_OF_CONDUCT.md CONTRIBUTING.md phpunit.xml shell.nix .github
           tar -czf panel.tar.gz * .env.example
 
       - name: Create checksum
         run: |
-          SUM=`sha256sum panel.tar.gz`
-          echo $SUM > checksum.txt
+          sha256sum panel.tar.gz > checksum.txt
 
-      - name: Create release
-        id: create_release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
